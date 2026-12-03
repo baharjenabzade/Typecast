@@ -1,10 +1,11 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useThree } from '@react-three/fiber';
+import * as THREE from 'three';
 import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import Sketch from './Sketch.jsx';
 import Typewriter from './Typewriter.jsx';
 import { EXAMPLE } from './example.js';
-import { woodFloor } from './materials.js';
+import { windowGobo, woodFloor } from './materials.js';
 
 function Floor() {
   const mat = useMemo(woodFloor, []);
@@ -17,6 +18,33 @@ function Floor() {
 
 // Characters per typed line. Phones type bigger, so fewer fit. Read once at load.
 const PHONE = typeof window !== 'undefined' && window.innerWidth / window.innerHeight < 0.9;
+// Late afternoon sun through a window to the upper right: one warm spotlight whose map is the window
+// and a tree outside, so the light lands as a broken pool with soft leaf shadows.
+function WindowLight({ aim }) {
+  const map = useMemo(windowGobo, []);
+  const target = useMemo(() => new THREE.Object3D(), []);
+  return (
+    <>
+      <primitive object={target} position={aim} />
+      <spotLight
+      target={target}
+      position={[7, 7.5, -3.5]}
+      angle={0.72}
+      penumbra={0.35}
+      decay={0}
+      intensity={8}
+      color="#ffd9a0"
+      map={map}
+      castShadow
+      shadow-mapSize={[4096, 4096]}
+      shadow-radius={3}
+      shadow-bias={-0.0004}
+      shadow-normalBias={0.02}
+      />
+    </>
+  );
+}
+
 const LINE = PHONE ? 16 : 26;
 const FONT = PHONE ? 80 : 54;
 const CLEAN = /[^\p{L}\p{N} '-]/gu;
@@ -45,8 +73,8 @@ function Layout({ children }) {
   const { size, camera } = useThree();
   const tall = size.width / size.height < 0.9;
   useEffect(() => {
-    camera.position.set(...(tall ? [0.25, 19, 12.2] : [0.9, 10.2, 4.4]));
-    camera.lookAt(...(tall ? [0.25, 0.6, 1.2] : [0.9, 0.3, 0.1]));
+    camera.position.set(...(tall ? [0.25, 19, 12.2] : [0.9, 8.45, 3.55]));
+    camera.lookAt(...(tall ? [0.25, 0.6, 1.2] : [0.9, 0.3, -0.05]));
   }, [tall, camera]);
   return children(tall);
 }
@@ -141,38 +169,26 @@ export default function App() {
       </header>
 
       <Canvas className="scene" shadows camera={{ fov: 30, position: [1.1, 6.6, 5.6] }} gl={{ antialias: true }} dpr={[1, 2]}>
-        <color attach="background" args={['#2a1d14']} />
-        <fog attach="fog" args={['#2a1d14', 22, 40]} />
-        <hemisphereLight args={['#f4ead8', '#3a2818', 0.25]} />
-        {/* low afternoon window light from the left */}
-        <directionalLight
-          position={[-7.5, 4.2, 2.2]}
-          intensity={3.1}
-          color="#ffe9c9"
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-bias={-0.0004}
-          shadow-normalBias={0.02}
-          shadow-camera-left={-7}
-          shadow-camera-right={7}
-          shadow-camera-top={7}
-          shadow-camera-bottom={-7}
-        />
+        <color attach="background" args={['#1d130c']} />
+        <fog attach="fog" args={['#1d130c', 22, 40]} />
+        {/* faint cool fill from the room, so shadows stay brown-grey, not red-black */}
+        <hemisphereLight args={['#8fa4c0', '#3a2414', 0.26]} />
         <Environment resolution={256}>
-          <Lightformer form="rect" intensity={1.6} color="#fff3e0" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[10, 10, 1]} />
-          <Lightformer form="rect" intensity={2.2} color="#ffe2b8" position={[-6, 2.5, 1]} rotation-y={Math.PI / 2} scale={[4, 6, 1]} />
+          <Lightformer form="rect" intensity={0.45} color="#ffe2c0" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[10, 10, 1]} />
+          <Lightformer form="rect" intensity={1.1} color="#ffb870" position={[-6, 2.5, 1]} rotation-y={Math.PI / 2} scale={[4, 6, 1]} />
           <Lightformer form="rect" intensity={0.3} position={[6, 2, -1]} rotation-y={-Math.PI / 2} scale={[4, 8, 1]} />
         </Environment>
         <Floor />
         <Layout>
           {(tall) => (
             <>
+              <WindowLight aim={tall ? [0.3, 0, 1.2] : [1.8, 0, 0.2]} />
               <Suspense fallback={null}>
                 <Typewriter ref={machine} lines={lines} current={current} hint={busy ? '' : PHONE ? 'type a word' : 'type a word, press return'} onPress={press} font={FONT} position={[0, 0, tall ? 0 : 0.4]} />
               </Suspense>
-              <Sketch piece={piece} number={piece.n} position={tall ? [0.35, 0.004, 3.5] : [3.6, 0.004, 0.55]} rotation={tall ? 0.04 : -0.09} scale={tall ? 1.15 : 1} />
+              <Sketch piece={piece} number={piece.n} position={tall ? [0.35, 0.004, 3.5] : [3.3, 0.004, 0.5]} rotation={tall ? 0.04 : -0.12} scale={tall ? 1.15 : 0.98} />
               <ContactShadows position={[0, 0.002, 0]} opacity={0.55} scale={16} blur={2.4} far={2.6} resolution={1024} color="#120a05" />
-              <OrbitControls enablePan={false} enableZoom={false} minPolarAngle={0.25} maxPolarAngle={1.2} minAzimuthAngle={-0.6} maxAzimuthAngle={0.6} target={tall ? [0.25, 0.6, 1.2] : [0.9, 0.3, 0.1]} />
+              <OrbitControls enablePan={false} enableZoom={false} minPolarAngle={0.25} maxPolarAngle={1.2} minAzimuthAngle={-0.6} maxAzimuthAngle={0.6} target={tall ? [0.25, 0.6, 1.2] : [0.9, 0.3, -0.05]} />
             </>
           )}
         </Layout>

@@ -1,5 +1,5 @@
 :root {
-  --wall: #2a1d14;
+  --wall: #1d130c;
   --ink: #f1e9dc;
   --ink-soft: #cdbfa9;
   color-scheme: dark;
@@ -79,7 +79,7 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(12, 7, 3, 0.55) 100%);
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(10, 5, 2, 0.42) 100%);
 }
 
 .note {

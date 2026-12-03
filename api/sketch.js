@@ -6,7 +6,7 @@ import { EXAMPLE } from '../src/example.js';
 // Full Flash with thinking draws best: it plans the shape before writing coordinates.
 // When a model is busy or out of free quota, the next one in the list is tried.
 // Override with GEMINI_MODEL (comma-separated, best first).
-const MODELS = (process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.5-flash-lite').split(',').map((m) => m.trim());
+const MODELS = (process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash').split(',').map((m) => m.trim());
 const RETRY = new Set([429, 500, 503]);
 
 const example = JSON.stringify({ plan: EXAMPLE.plan, name: EXAMPLE.name, note: EXAMPLE.note, paths: EXAMPLE.paths });

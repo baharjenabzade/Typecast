@@ -3,7 +3,7 @@ import { useFrame, useLoader } from '@react-three/fiber';
 import { useTexture } from '@react-three/drei';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import * as THREE from 'three';
-import { agedPaper } from './materials.js';
+import { agedPaper, crumple } from './materials.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -28,6 +28,7 @@ const PX_PER_UNIT = TEX_W / PAPER_W;
 const MARGIN_PX = 92;
 const FONT_PX = 54; // desktop; phones pass a larger size so the paper stays legible
 const BASELINE_PX = TEX_H - 270; // the strike line, just above the platen
+const CREASES = 0; // kept flat in the machine, so the text stays readable
 const BASELINE_UP = (TEX_H - BASELINE_PX) / PX_PER_UNIT; // world units from paper bottom to the strike line
 
 // Crisp legends painted over the model's own (which blur at web texture sizes).
@@ -60,7 +61,7 @@ function drawPaper(canvas, lines, current, hint, font) {
   const lineH = font * 1.42;
   const g = canvas.getContext('2d');
   g.clearRect(0, 0, TEX_W, TEX_H);
-  g.drawImage(agedPaper(TEX_W, TEX_H, 5), 0, 0);
+  g.drawImage(agedPaper(TEX_W, TEX_H, 5, CREASES), 0, 0);
   g.font = `700 ${font}px "Courier Prime", monospace`;
   g.textBaseline = 'alphabetic';
   const all = [...lines, current];
@@ -75,8 +76,8 @@ function drawPaper(canvas, lines, current, hint, font) {
     [...line].forEach((ch, j) => {
       // Uneven strikes: each letter gets its own ink weight and a hair of drift.
       const h = (ch.charCodeAt(0) * 31 + j * 17 + i * 7) % 100;
-      g.globalAlpha = 0.66 + (h % 30) / 100;
-      g.fillStyle = '#2b221c'; // ribbon ink, faded toward brown
+      g.globalAlpha = 0.72 + (h % 28) / 100;
+      g.fillStyle = '#2a2420'; // ribbon ink, near black
       g.fillText(ch, MARGIN_PX + j * font * 0.6, y + ((h % 5) - 2) * 0.6);
     });
   }
@@ -114,7 +115,11 @@ function useMachine() {
       if (m.name === 'platen-rest-moveable') carriage = m;
       else if (m.name.startsWith('key_') || m.name === 'space') {
         // Re-centre on the hinge so a press is a small rotation, like a real key lever.
-        m.geometry.translate(0, -PIVOT[0], -PIVOT[1]);
+        // The loaded model is cached and this memo can rerun, so move each key only once.
+        if (!m.geometry.userData.hinged) {
+          m.geometry.translate(0, -PIVOT[0], -PIVOT[1]);
+          m.geometry.userData.hinged = true;
+        }
         m.geometry.computeBoundingBox();
         const ch = m.name === 'space' ? ' ' : String.fromCharCode(+m.name.slice(4));
         const b = m.geometry.boundingBox;
@@ -169,6 +174,8 @@ export default function Typewriter({ ref, lines, current, hint, onPress, font = 
     return t;
   }, [canvas]);
 
+  const paperBump = useMemo(() => (CREASES ? new THREE.CanvasTexture(crumple(TEX_W, TEX_H, 5, CREASES).height) : null), []);
+
   useEffect(() => {
     const paint = () => {
       drawPaper(canvas, lines, current, hint, font);
@@ -205,7 +212,7 @@ export default function Typewriter({ ref, lines, current, hint, onPress, font = 
         <primitive object={carriage} scale={S} />
         <mesh position={paperPos} rotation={[PAPER_TILT, 0, 0]}>
           <planeGeometry args={[PAPER_W, PAPER_H]} />
-          <meshStandardMaterial map={paperTex} emissiveMap={paperTex} emissive="#ffffff" emissiveIntensity={0.14} roughness={0.95} alphaTest={0.5} side={THREE.DoubleSide} />
+          <meshStandardMaterial map={paperTex} color="#e4ddd0" emissiveMap={paperTex} emissive="#ffffff" emissiveIntensity={0.03} bumpMap={paperBump} bumpScale={2} roughness={0.92} alphaTest={0.5} side={THREE.DoubleSide} />
         </mesh>
       </group>
     </group>
