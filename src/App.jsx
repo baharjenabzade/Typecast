@@ -1,0 +1,202 @@
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useThree } from '@react-three/fiber';
+import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
+import Sketch from './Sketch.jsx';
+import Typewriter from './Typewriter.jsx';
+import { EXAMPLE } from './example.js';
+import { woodFloor } from './materials.js';
+
+function Floor() {
+  const mat = useMemo(woodFloor, []);
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0.08]} receiveShadow material={mat}>
+      <planeGeometry args={[40, 40]} />
+    </mesh>
+  );
+}
+
+// Characters per typed line. Phones type bigger, so fewer fit. Read once at load.
+const PHONE = typeof window !== 'undefined' && window.innerWidth / window.innerHeight < 0.9;
+const LINE = PHONE ? 16 : 26;
+const FONT = PHONE ? 80 : 54;
+const CLEAN = /[^\p{L}\p{N} '-]/gu;
+
+function wrap(text) {
+  const out = [];
+  let line = '';
+  for (const w of text.split(' ')) {
+    if (line && (line + ' ' + w).length > LINE) (out.push(line), (line = ''));
+    line = line ? `${line} ${w}` : w.slice(0, LINE);
+  }
+  return line ? [...out, line] : out;
+}
+const replyLines = (p) => wrap(`${p.name}. ${p.note}`.trim());
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Visitors get plain words; the technical detail goes to the console.
+function visitorNote(err) {
+  if (err.status === 429 || /quota|rate/i.test(err.message)) return 'Too many people are typing at once. Wait a minute, then try again.';
+  if (/GEMINI_API_KEY/.test(err.message)) return 'The studio is closed: this copy of the site has no AI key yet.';
+  return 'Something went wrong while sketching. Try again in a moment.';
+}
+
+// Wide screens: the sketch lies on the floor to the right. Tall screens: behind the machine.
+function Layout({ children }) {
+  const { size, camera } = useThree();
+  const tall = size.width / size.height < 0.9;
+  useEffect(() => {
+    camera.position.set(...(tall ? [0.25, 19, 12.2] : [0.9, 10.2, 4.4]));
+    camera.lookAt(...(tall ? [0.25, 0.6, 1.2] : [0.9, 0.3, 0.1]));
+  }, [tall, camera]);
+  return children(tall);
+}
+
+export default function App() {
+  const [lines, setLines] = useState(() => [EXAMPLE.word, ...replyLines(EXAMPLE), '']);
+  const [ghost, setGhost] = useState(null); // text the machine is typing by itself
+  const [piece, setPiece] = useState({ ...EXAMPLE, n: 1 });
+  const [word, setWord] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState('');
+  const [note, setNote] = useState('');
+  const input = useRef();
+  const machine = useRef();
+
+  const focus = () => input.current?.focus({ preventScroll: true });
+  useEffect(focus, []);
+
+  function press(ch) {
+    if (busy) return;
+    machine.current?.strike(ch);
+    setWord((w) => (w + ch).replace(CLEAN, '').slice(0, LINE));
+    focus();
+  }
+
+  function onChange(e) {
+    const next = e.target.value.replace(CLEAN, '').slice(0, LINE);
+    if (next.length > word.length) machine.current?.strike(next.at(-1));
+    setWord(next);
+  }
+
+  async function typeOut(textLines) {
+    for (const l of textLines) {
+      for (let i = 1; i <= l.length; i++) {
+        machine.current?.strike(l[i - 1]);
+        setGhost(l.slice(0, i));
+        await sleep(42);
+      }
+      setLines((ls) => [...ls, l]);
+      setGhost('');
+      await sleep(160);
+    }
+    setGhost(null);
+  }
+
+  async function cast(e) {
+    e.preventDefault();
+    const w = word.trim();
+    if (!w || busy) return;
+    setBusy(true);
+    setNote('');
+    setWord('');
+    setLines((ls) => [...ls, w.toUpperCase()]);
+    setGhost('');
+    let dots = '';
+    const wait = setInterval(() => {
+      dots = dots.length >= 12 ? '' : dots + ' .';
+      if (dots) machine.current?.strike('.');
+      setGhost(dots);
+    }, 420);
+    let reply;
+    try {
+      const r = await fetch('/api/sketch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ word: w }),
+      });
+      const data = await r.json().catch(() => ({ error: `Server returned ${r.status}.` }));
+      if (!r.ok) throw Object.assign(new Error(data.error), { status: r.status });
+      setPiece((p) => ({ ...data, id: Date.now(), n: p.n + 1 }));
+      reply = replyLines(data);
+    } catch (err) {
+      console.error('Typecast:', err.message);
+      reply = wrap('The pencil broke. Try another word.');
+      setNote(visitorNote(err));
+    }
+    clearInterval(wait);
+    setGhost('');
+    setSaid(reply.join(' '));
+    await typeOut([...reply, '']);
+    setBusy(false);
+    focus();
+  }
+
+  const current = ghost ?? word.toUpperCase();
+
+  return (
+    <main className="desk" onClick={focus}>
+      <header className="masthead">
+        <h1>Typecast</h1>
+        <p>Type a word on the machine. Gemini sketches it in pencil on the sheet beside it.</p>
+      </header>
+
+      <Canvas className="scene" shadows camera={{ fov: 30, position: [1.1, 6.6, 5.6] }} gl={{ antialias: true }} dpr={[1, 2]}>
+        <color attach="background" args={['#2a1d14']} />
+        <fog attach="fog" args={['#2a1d14', 22, 40]} />
+        <hemisphereLight args={['#f4ead8', '#3a2818', 0.25]} />
+        {/* low afternoon window light from the left */}
+        <directionalLight
+          position={[-7.5, 4.2, 2.2]}
+          intensity={3.1}
+          color="#ffe9c9"
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-bias={-0.0004}
+          shadow-normalBias={0.02}
+          shadow-camera-left={-7}
+          shadow-camera-right={7}
+          shadow-camera-top={7}
+          shadow-camera-bottom={-7}
+        />
+        <Environment resolution={256}>
+          <Lightformer form="rect" intensity={1.6} color="#fff3e0" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[10, 10, 1]} />
+          <Lightformer form="rect" intensity={2.2} color="#ffe2b8" position={[-6, 2.5, 1]} rotation-y={Math.PI / 2} scale={[4, 6, 1]} />
+          <Lightformer form="rect" intensity={0.3} position={[6, 2, -1]} rotation-y={-Math.PI / 2} scale={[4, 8, 1]} />
+        </Environment>
+        <Floor />
+        <Layout>
+          {(tall) => (
+            <>
+              <Suspense fallback={null}>
+                <Typewriter ref={machine} lines={lines} current={current} hint={busy ? '' : PHONE ? 'type a word' : 'type a word, press return'} onPress={press} font={FONT} position={[0, 0, tall ? 0 : 0.4]} />
+              </Suspense>
+              <Sketch piece={piece} number={piece.n} position={tall ? [0.35, 0.004, 3.5] : [3.6, 0.004, 0.55]} rotation={tall ? 0.04 : -0.09} scale={tall ? 1.15 : 1} />
+              <ContactShadows position={[0, 0.002, 0]} opacity={0.55} scale={16} blur={2.4} far={2.6} resolution={1024} color="#120a05" />
+              <OrbitControls enablePan={false} enableZoom={false} minPolarAngle={0.25} maxPolarAngle={1.2} minAzimuthAngle={-0.6} maxAzimuthAngle={0.6} target={tall ? [0.25, 0.6, 1.2] : [0.9, 0.3, 0.1]} />
+            </>
+          )}
+        </Layout>
+      </Canvas>
+
+      <form onSubmit={cast}>
+        <label className="sr-only" htmlFor="word">Type a word, then press Return</label>
+        <input
+          id="word"
+          ref={input}
+          className="key-input"
+          value={word}
+          disabled={busy}
+          maxLength={LINE}
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          enterKeyHint="go"
+          onChange={onChange}
+        />
+      </form>
+      <p className="sr-only" aria-live="polite">{said}</p>
+      {note && <p className="note" role="status">{note}</p>}
+      <button type="button" className="tap" onClick={focus}>Tap to type</button>
+    </main>
+  );
+}

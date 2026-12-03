@@ -1,0 +1,122 @@
+:root {
+  --wall: #2a1d14;
+  --ink: #f1e9dc;
+  --ink-soft: #cdbfa9;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+
+body {
+  background: var(--wall);
+  color: var(--ink);
+  font-family: 'Courier Prime', 'Courier New', monospace;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--ink); color: var(--wall); }
+:focus-visible { outline: 1.5px dashed var(--ink); outline-offset: 3px; }
+
+.desk {
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.scene { position: absolute !important; inset: 0; touch-action: none; }
+
+.masthead {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 2rem;
+  padding: 1.4rem clamp(1.25rem, 4vw, 3rem) 0;
+  pointer-events: none;
+}
+.masthead h1 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+}
+.masthead p {
+  margin: 0;
+  max-width: 36ch;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  text-align: right;
+}
+
+/* Off-screen but focusable, so phones open their keyboard and screen readers get a label. */
+.key-input {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  font-size: 16px; /* stops iOS zooming on focus */
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .masthead { flex-direction: column; gap: 0.4rem; }
+  .masthead p { text-align: left; }
+}
+
+/* Soft vignette, as a lens would give it. */
+.desk::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 50%, transparent 55%, rgba(12, 7, 3, 0.55) 100%);
+}
+
+.note {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 1.2rem;
+  translate: -50% 0;
+  margin: 0;
+  max-width: min(90vw, 52ch);
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+/* Phones: a visible way to open the keyboard. */
+.tap {
+  display: none;
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: 1.4rem;
+  translate: -50% 0;
+  min-height: 44px;
+  padding: 0 1.4rem;
+  font: 700 0.85rem/1 'Courier Prime', monospace;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--wall);
+  background: var(--ink);
+  border: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: translate 0.15s ease-out;
+}
+.tap:active { translate: -50% 1px; }
+@media (pointer: coarse) {
+  .tap { display: block; }
+  .note { bottom: 4.6rem; }
+}
