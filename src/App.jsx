@@ -165,7 +165,10 @@ export default function App() {
     <main className="desk" onClick={focus}>
       <header className="masthead">
         <h1>Typecast</h1>
-        <p>Type a word on the machine. Gemini sketches it in pencil on the sheet beside it.</p>
+        <p>
+          Type a word on the machine. Gemini sketches it in pencil on the sheet beside it.
+          <span className="credit">Shapes guided by Quick, Draw! doodles, Google, CC BY 4.0.</span>
+        </p>
       </header>
 
       <Canvas className="scene" shadows camera={{ fov: 30, position: [1.1, 6.6, 5.6] }} gl={{ antialias: true }} dpr={[1, 2]}>
