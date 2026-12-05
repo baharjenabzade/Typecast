@@ -10,14 +10,14 @@
 // 5. A sketch rated SAVE_AT or more is saved for the next visitor.
 import { sanitize, KINDS } from './sanitize.js';
 import { EXAMPLES } from '../src/example.js';
-import { CATEGORIES, drawingsFor, findCategory } from './reference.js';
+import { CATEGORIES, drawingsFor, findCategory, handmadeFor, illustrationsFor } from './reference.js';
 import { generate, modelList } from './gemini.js';
 import { rate } from './judge.js';
-import { load, save } from './store.js';
+import { addScore, load, loadStats, save } from './store.js';
 
 // Full Flash with thinking draws best: it plans the shape before writing coordinates.
 // Override with GEMINI_MODEL (comma-separated, best first).
-const MODELS = modelList(process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-2.5-flash');
+const MODELS = modelList(process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite');
 // A small fast model maps words that are not Quick, Draw! objects to the closest one ("poodle" to "dog").
 const MATCH_MODELS = modelList(process.env.GEMINI_MATCH_MODEL || 'gemini-3.1-flash-lite,gemini-3.5-flash-lite');
 const REDRAW_BELOW = 7;
@@ -47,16 +47,48 @@ If the word is not a physical thing, draw a simple object that stands for it.
 Worked examples, each a word and the JSON you would return for it:
 ${EXAMPLES.map(shown).join('\n')}`;
 
-// Real doodles of the object, when there are any: the model borrows their shape, not their wobble.
-function reference(word, name) {
-  const drawings = drawingsFor(name);
-  if (!drawings.length) return '';
+// The kinds of reference, in the order they are tried for an object that has no scores yet.
+// "illustration": a cartoon picture from the posters, sent as an image. "handmade": the owner's own
+// pen drawings, traced. "doodle": Quick, Draw! doodles. Override with SKETCH_REFERENCE (comma-separated).
+const REFERENCES = modelList(process.env.SKETCH_REFERENCE || 'illustration,handmade,doodle');
+
+const has = { illustration: illustrationsFor, handmade: handmadeFor, doodle: drawingsFor };
+export const kindsFor = (name) => REFERENCES.filter((kind) => has[kind]?.(name).length);
+
+// The kind to use for an object, from the judge's past scores of first drawings made with each:
+// a kind not tried yet is tried first, so every one gets a score; after that, the best average wins.
+export function pickKind(name, stats) {
+  const kinds = kindsFor(name);
+  const mean = (k) => stats[k].sum / stats[k].n;
+  return kinds.find((k) => !stats[k]?.n) ?? kinds.sort((a, b) => mean(b) - mean(a))[0] ?? 'none';
+}
+
+// One kind of reference for an object, as message parts after the "Draw" line.
+export function reference(word, name, kind) {
   const who = name === findCategory(word) ? 'this' : `a ${name}, the closest known object,`;
-  return `
+  if (kind === 'handmade' && handmadeFor(name).length) {
+    return { kind, parts: [{ text: `
+
+Reference: an illustrator drew ${who} in the style this site wants:
+${handmadeFor(name).map((d) => `- ${d}`).join('\n')}
+Each is scaled to fill 15..85 and was traced from a scan, so its lines are jagged and broken. Follow its shape, proportions, parts and level of detail closely, and draw it with smooth, joined, confident lines. Where there are several, pick one or combine them; do not draw more than one.` }] };
+  }
+  if (kind === 'illustration' && illustrationsFor(name).length) {
+    return { kind, parts: [
+      { text: `
+
+Reference: the picture below shows ${who} as a simple cartoon. Take its shape, proportions and parts, and draw them as a clean line sketch in the style of the examples: outlines and details only, no colour or fills, hatching for shade.` },
+      { inlineData: { mimeType: 'image/png', data: illustrationsFor(name)[0] } },
+    ] };
+  }
+  if (kind === 'doodle' && drawingsFor(name).length) {
+    return { kind, parts: [{ text: `
 
 Reference: people asked to draw ${who} drew it like this:
-${drawings.map((d) => `- ${d}`).join('\n')}
-These are quick doodles, each scaled to fill 15..85. Take the overall shape, the proportions and the parts they show from them, not their exact positions or size, then draw your own clean version. Do not copy their wobble.`;
+${drawingsFor(name).map((d) => `- ${d}`).join('\n')}
+These are quick doodles, each scaled to fill 15..85. Take the overall shape, the proportions and the parts they show from them, not their exact positions or size, then draw your own clean version. Do not copy their wobble.` }] };
+  }
+  return { kind: 'none', parts: [] };
 }
 
 const SCHEMA = {
@@ -81,7 +113,7 @@ const SCHEMA = {
   propertyOrdering: ['plan', 'name', 'note', 'paths'], // plan is written first, so the drawing follows it
 };
 
-async function draw(contents, key) {
+export async function draw(contents, key) {
   const { text, model } = await generate(
     MODELS,
     {
@@ -153,10 +185,14 @@ export default async function handler(req, res) {
   const start = Date.now();
   try {
     const name = findCategory(word) ?? (await closestCategory(word, key));
-    const ask = [{ role: 'user', parts: [{ text: `Draw: "${word}".${name ? reference(word, name) : ''}` }] }];
+    const ref = name ? reference(word, name, pickKind(name, await loadStats(name))) : { kind: 'none', parts: [] };
+    const ask = [{ role: 'user', parts: [{ text: `Draw: "${word}".` }, ...ref.parts] }];
     const first = await draw(ask, key);
     // Judged against what was drawn ("Soaring bird" for "freedom"), not the typed word.
     let best = { ...first, ...(await rate(first.sketch.name, first.sketch.paths, key)) };
+    // The first drawing's score is what the reference earned; only the best model's, so a fallback
+    // model's weaker drawing does not count against it.
+    if (best.score !== null && ref.kind !== 'none' && first.model === MODELS[0]) await addScore(name, ref.kind, best.score);
     let log = `${first.model} ${best.score ?? '?'}/10 in ${Math.round((Date.now() - start) / 1000)} s`;
 
     if (best.score !== null && best.score < REDRAW_BELOW && Date.now() - start < REDRAW_BY_MS) {
@@ -172,7 +208,7 @@ export default async function handler(req, res) {
     }
 
     if (best.score >= SAVE_AT && best.model === MODELS[0]) await save(word, best.sketch);
-    console.info(`sketch: "${word}" reference: ${name ?? 'none'}; ${log}; total ${Math.round((Date.now() - start) / 1000)} s`);
+    console.info(`sketch: "${word}" reference: ${name ?? 'none'} (${ref.kind}); ${log}; total ${Math.round((Date.now() - start) / 1000)} s`);
     return send(res, 200, best.sketch);
   } catch (e) {
     return send(res, 502, { error: e.message || 'The model call failed.' });

@@ -7,7 +7,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test api/*.test.js",
-    "quickdraw": "node --env-file-if-exists=.env --use-env-proxy scripts/build-quickdraw.mjs"
+    "quickdraw": "node --env-file-if-exists=.env --use-env-proxy scripts/build-quickdraw.mjs",
+    "handmade": "node scripts/build-handmade.mjs",
+    "illustrations": "node scripts/build-illustrations.mjs",
+    "rate": "node --env-file-if-exists=.env --use-env-proxy scripts/rate-references.mjs"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +27,10 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.3.1",
+    "jpeg-js": "^0.4.4",
     "vite": "^8.4.1"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

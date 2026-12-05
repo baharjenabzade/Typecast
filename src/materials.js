@@ -287,7 +287,7 @@ export function crumple(w, h, seed = 7, creases = 30) {
 // crumples and a ragged edge. Drawn once per size and seed, then copied under the ink.
 // The ragged edge is transparent, so materials using it need alphaTest.
 const paperCache = new Map();
-export function agedPaper(w, h, seed = 7, creases = 30, base = '#e6d6b4') {
+export function agedPaper(w, h, seed = 7, creases = 30, base = '#dfcaa0') {
   const key = `${w}x${h}:${seed}:${creases}:${base}`;
   if (paperCache.has(key)) return paperCache.get(key);
   const r = rng(seed);
@@ -305,12 +305,31 @@ export function agedPaper(w, h, seed = 7, creases = 30, base = '#e6d6b4') {
     g.fillStyle = grad;
     g.fillRect(0, 0, w, h);
   }
+  // mottled brown age stains, deepest toward the edges, as on the reference sheets
+  for (let i = 0; i < 18; i++) {
+    const side = r() < 0.7, x = side ? (r() < 0.5 ? r() * w * 0.2 : w - r() * w * 0.2) : r() * w, y = side ? r() * h : r() < 0.5 ? r() * h * 0.2 : h - r() * h * 0.2;
+    const rad = m * (0.06 + r() * 0.16);
+    const grad = g.createRadialGradient(x, y, 0, x, y, rad);
+    grad.addColorStop(0, `rgba(132,82,36,${0.06 + r() * 0.1})`);
+    grad.addColorStop(1, 'rgba(132,82,36,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+  }
   // edges browned by light and hands
-  const edge = m * 0.1;
+  const edge = m * 0.09;
   for (const [x0, y0, x1, y1] of [[0, 0, edge, 0], [w, 0, w - edge, 0], [0, 0, 0, edge], [0, h, 0, h - edge]]) {
     const grad = g.createLinearGradient(x0, y0, x1, y1);
-    grad.addColorStop(0, 'rgba(104,66,32,0.55)');
+    grad.addColorStop(0, 'rgba(96,54,20,0.7)');
+    grad.addColorStop(0.35, 'rgba(118,72,30,0.3)');
     grad.addColorStop(1, 'rgba(128,86,40,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, h);
+  }
+  // corners darkest, where hands hold the sheet
+  for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h]]) {
+    const grad = g.createRadialGradient(x, y, 0, x, y, m * 0.22);
+    grad.addColorStop(0, 'rgba(90,50,18,0.45)');
+    grad.addColorStop(1, 'rgba(90,50,18,0)');
     g.fillStyle = grad;
     g.fillRect(0, 0, w, h);
   }
@@ -386,19 +405,40 @@ export function agedPaper(w, h, seed = 7, creases = 30, base = '#e6d6b4') {
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
   }
-  // ragged edge: small bites taken out all round, and one torn corner
-  g.globalCompositeOperation = 'destination-out';
-  const bite = (x, y) => {
-    g.beginPath();
-    g.arc(x, y, 1 + r() * m * 0.007, 0, Math.PI * 2);
-    g.fill();
+  // torn edge: a wavy outline (slow waves plus small jags) with one deeper tear; outside it is cut away
+  const tear = m * 0.022;
+  const wave = () => {
+    const a = r() * 6, b = r() * 6;
+    return (t) => tear * (0.5 + 0.3 * Math.sin(t * 9 + a) + 0.2 * Math.sin(t * 31 + b)) + r() * tear * 0.35;
   };
-  for (let x = 0; x < w; x += 3 + r() * 6) (bite(x, r() * 3), bite(x, h - r() * 3));
-  for (let y = 0; y < h; y += 3 + r() * 6) (bite(r() * 3, y), bite(w - r() * 3, y));
-  g.beginPath();
-  g.moveTo(w, h - m * 0.09);
-  for (let t = 0; t <= 1; t += 0.1) g.lineTo(w - m * 0.09 * t + r() * 3, h - m * 0.09 * (1 - t) + r() * 3);
-  g.lineTo(w, h);
+  const outline = [];
+  for (const [ax, ay, bx, by, nx, ny] of [[0, 0, w, 0, 0, 1], [w, 0, w, h, -1, 0], [w, h, 0, h, 0, -1], [0, h, 0, 0, 1, 0]]) {
+    const f = wave(), len = Math.hypot(bx - ax, by - ay), rip = r();
+    for (let s = 0; s < len; s += 4) {
+      const t = s / len, deep = Math.max(0, 1 - Math.abs(t - rip) / 0.04) * tear * 2.5; // the tear
+      const d = f(t) + deep;
+      outline.push([ax + (bx - ax) * t + nx * d, ay + (by - ay) * t + ny * d]);
+    }
+  }
+  const trace = () => {
+    g.beginPath();
+    outline.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.closePath();
+  };
+  // a burnt brown rim just inside the torn edge
+  g.save();
+  trace();
+  g.clip();
+  g.filter = `blur(${Math.max(2, m * 0.006)}px)`;
+  g.strokeStyle = 'rgba(78,40,14,0.75)';
+  g.lineWidth = m * 0.022;
+  trace();
+  g.stroke();
+  g.filter = 'none';
+  g.restore();
+  g.globalCompositeOperation = 'destination-in';
+  g.fillStyle = '#000'; // opaque: destination-in keeps the paper only as solid as this fill
+  trace();
   g.fill();
   g.globalCompositeOperation = 'source-over';
   paperCache.set(key, c);

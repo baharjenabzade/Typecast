@@ -4,6 +4,7 @@ import { useTexture } from '@react-three/drei';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import * as THREE from 'three';
 import { agedPaper, crumple } from './materials.js';
+import { useWrinkledSheet } from './paper.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -28,7 +29,8 @@ const PX_PER_UNIT = TEX_W / PAPER_W;
 const MARGIN_PX = 92;
 const FONT_PX = 54; // desktop; phones pass a larger size so the paper stays legible
 const BASELINE_PX = TEX_H - 270; // the strike line, just above the platen
-const CREASES = 0; // kept flat in the machine, so the text stays readable
+const CREASES = 0; // no baked creases, so the text stays readable; the sheet itself is lightly wrinkled
+const SHEET = { depth: 0.6, turn: true };
 const BASELINE_UP = (TEX_H - BASELINE_PX) / PX_PER_UNIT; // world units from paper bottom to the strike line
 
 // Crisp legends painted over the model's own (which blur at web texture sizes).
@@ -166,6 +168,7 @@ export default function Typewriter({ ref, lines, current, hint, onPress, font = 
     },
   }));
 
+  const sheet = useWrinkledSheet(PAPER_W, PAPER_H, SHEET);
   const canvas = useMemo(() => Object.assign(document.createElement('canvas'), { width: TEX_W, height: TEX_H }), []);
   const paperTex = useMemo(() => {
     const t = new THREE.CanvasTexture(canvas);
@@ -210,8 +213,7 @@ export default function Typewriter({ ref, lines, current, hint, onPress, font = 
       </group>
       <group ref={carriageRef} position={[carriageX, 0, 0]}>
         <primitive object={carriage} scale={S} />
-        <mesh position={paperPos} rotation={[PAPER_TILT, 0, 0]}>
-          <planeGeometry args={[PAPER_W, PAPER_H]} />
+        <mesh geometry={sheet} position={paperPos} rotation={[PAPER_TILT, 0, 0]} castShadow>
           <meshStandardMaterial map={paperTex} color="#e4ddd0" emissiveMap={paperTex} emissive="#ffffff" emissiveIntensity={0.03} bumpMap={paperBump} bumpScale={2} roughness={0.92} alphaTest={0.5} side={THREE.DoubleSide} />
         </mesh>
       </group>

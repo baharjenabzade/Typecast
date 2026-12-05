@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { agedPaper, crumple } from './materials.js';
+import { useWrinkledSheet } from './paper.js';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -12,7 +13,7 @@ const TH = Math.round((TW * SHEET_H) / SHEET_W);
 const PAD = 50; // drawing box: 0..100 maps to PAD..TW-PAD, from the top
 const BOX = TW - PAD * 2;
 const GRAPHITE = '#3a3a3a';
-const CREASES = 120; // this sheet was screwed up once and smoothed out again
+const CREASES = 40; // fine creases in the texture; the big wrinkles are in the geometry (src/paper.js)
 
 function rng(seed) {
   return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -70,7 +71,7 @@ function toPaths(paths, seed) {
 // Draws every path up to a running length budget, so the sketch appears stroke by stroke.
 function paint(g, paths, budget, label) {
   g.clearRect(0, 0, TW, TH);
-  g.drawImage(agedPaper(TW, TH, 23, CREASES, '#e8e0cc'), 0, 0);
+  g.drawImage(agedPaper(TW, TH, 23, CREASES, '#dcc79c'), 0, 0);
   g.lineCap = g.lineJoin = 'round';
   g.strokeStyle = GRAPHITE;
   for (const p of paths) {
@@ -102,20 +103,15 @@ function paint(g, paths, budget, label) {
   g.globalAlpha = 1;
 }
 
-// A flat sheet whose bottom-left and top-right corners curl up a little, as old paper does.
-const sheet = (() => {
-  const geo = new THREE.PlaneGeometry(SHEET_W, SHEET_H, 24, 32);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i);
-    const lift = (cx, cy, reach, h) => h * Math.max(0, 1 - Math.hypot(x - cx, y - cy) / reach) ** 2;
-    pos.setZ(i, lift(SHEET_W / 2, SHEET_H / 2, 0.7, 0.06) + lift(-SHEET_W / 2, -SHEET_H / 2, 1.1, 0.2));
-  }
-  geo.computeVertexNormals();
-  return geo;
-})();
+// The bottom-left and top-right corners curl up a little, as old paper does, on top of the wrinkles.
+const curl = (x, y) => {
+  const lift = (cx, cy, reach, h) => h * Math.max(0, 1 - Math.hypot(x - cx, y - cy) / reach) ** 2;
+  return lift(SHEET_W / 2, SHEET_H / 2, 0.7, 0.06) + lift(-SHEET_W / 2, -SHEET_H / 2, 1.1, 0.2);
+};
+const SHEET = { depth: 1.6, lift: curl };
 
 export default function Sketch({ piece, number = 1, rotation = 0, ...props }) {
+  const sheet = useWrinkledSheet(SHEET_W, SHEET_H, SHEET);
   const canvas = useMemo(() => Object.assign(document.createElement('canvas'), { width: TW, height: TH }), []);
   const tex = useMemo(() => {
     const t = new THREE.CanvasTexture(canvas);
@@ -153,7 +149,7 @@ export default function Sketch({ piece, number = 1, rotation = 0, ...props }) {
 
   return (
     <mesh geometry={sheet} rotation={[-Math.PI / 2, 0, rotation]} castShadow receiveShadow {...props}>
-      <meshStandardMaterial map={tex} color="#dcd7ce" bumpMap={bump} bumpScale={3} roughness={0.92} alphaTest={0.5} />
+      <meshStandardMaterial map={tex} color="#e3d9c6" bumpMap={bump} bumpScale={1.5} roughness={0.92} alphaTest={0.5} />
     </mesh>
   );
 }

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import Sketch from './Sketch.jsx';
 import Typewriter from './Typewriter.jsx';
+import { Books, InkBottle, WoodFloor } from './Props.jsx';
 import { EXAMPLE } from './example.js';
 import { windowGobo, woodFloor } from './materials.js';
 
@@ -167,7 +168,7 @@ export default function App() {
         <h1>Typecast</h1>
         <p>
           Type a word on the machine. Gemini sketches it in pencil on the sheet beside it.
-          <span className="credit">Shapes guided by Quick, Draw! doodles, Google, CC BY 4.0.</span>
+          <span className="credit">Shapes guided by Quick, Draw! doodles, Google, CC BY 4.0. Typewriter by Kuba "Volant" Wójcik, paper by carrot_Stinky, books by FrodoUndead, ink by Matthew Collings, floor by Blaine Frazier, on Sketchfab, CC BY 4.0.</span>
         </p>
       </header>
 
@@ -181,15 +182,21 @@ export default function App() {
           <Lightformer form="rect" intensity={1.1} color="#ffb870" position={[-6, 2.5, 1]} rotation-y={Math.PI / 2} scale={[4, 6, 1]} />
           <Lightformer form="rect" intensity={0.3} position={[6, 2, -1]} rotation-y={-Math.PI / 2} scale={[4, 8, 1]} />
         </Environment>
-        <Floor />
+        {/* the painted floor stands in while the plank floor model loads */}
+        <Suspense fallback={<Floor />}>
+          <WoodFloor rotation={[0, 0.08, 0]} />
+        </Suspense>
         <Layout>
           {(tall) => (
             <>
               <WindowLight aim={tall ? [0.3, 0, 1.2] : [1.8, 0, 0.2]} />
               <Suspense fallback={null}>
                 <Typewriter ref={machine} lines={lines} current={current} hint={busy ? '' : PHONE ? 'type a word' : 'type a word, press return'} onPress={press} font={FONT} position={[0, 0, tall ? 0 : 0.4]} />
+                <Sketch piece={piece} number={piece.n} position={tall ? [0.35, 0.004, 3.5] : [3.3, 0.004, 0.5]} rotation={tall ? 0.04 : -0.12} scale={tall ? 1.15 : 0.98} />
+                {/* at the sheet's top right corner, as if it had just inked the drawing */}
+                <InkBottle position={tall ? [1.6, 0, 2.3] : [4.05, 0, -0.85]} rotation={[0, 0.6, 0]} />
+                <Books positions={tall ? [[-2.4, 0, -1.6], [2.6, 0, -1.9]] : [[-2.75, 0, -1.25], [-2.7, 0, 2.15]]} />
               </Suspense>
-              <Sketch piece={piece} number={piece.n} position={tall ? [0.35, 0.004, 3.5] : [3.3, 0.004, 0.5]} rotation={tall ? 0.04 : -0.12} scale={tall ? 1.15 : 0.98} />
               <ContactShadows position={[0, 0.002, 0]} opacity={0.55} scale={16} blur={2.4} far={2.6} resolution={1024} color="#120a05" />
               <OrbitControls enablePan={false} enableZoom={false} minPolarAngle={0.25} maxPolarAngle={1.2} minAzimuthAngle={-0.6} maxAzimuthAngle={0.6} target={tall ? [0.25, 0.6, 1.2] : [0.9, 0.3, -0.05]} />
             </>
