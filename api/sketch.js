@@ -15,9 +15,10 @@ import { generate, modelList } from './gemini.js';
 import { rate } from './judge.js';
 import { addScore, load, loadStats, save } from './store.js';
 
-// Full Flash with thinking draws best: it plans the shape before writing coordinates.
+// Full Flash with thinking draws best: it plans the shape before writing coordinates. gemini-3-flash-preview
+// is next: fast (under 10 s) and better than the lite models in a December 2026 test, with its own free quota.
 // Override with GEMINI_MODEL (comma-separated, best first).
-const MODELS = modelList(process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.1-flash-lite');
+const MODELS = modelList(process.env.GEMINI_MODEL || 'gemini-3.5-flash,gemini-3-flash-preview,gemini-3.5-flash-lite,gemini-3.1-flash-lite');
 // A small fast model maps words that are not Quick, Draw! objects to the closest one ("poodle" to "dog").
 const MATCH_MODELS = modelList(process.env.GEMINI_MATCH_MODEL || 'gemini-3.1-flash-lite,gemini-3.5-flash-lite');
 const REDRAW_BELOW = 7;

@@ -3,6 +3,7 @@
 // best model go into the store, where the sketch API reads them to pick each object's reference.
 // Pairs that already have a score are skipped, so a run cut short by the daily quota can be resumed.
 // Writes each drawing to .cache/rated/<object>-<kind>.png. Run: npm run rate
+// Or rate only some objects, with whatever kinds they have: npm run rate -- pizza shark
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { draw, kindsFor, reference } from '../api/sketch.js';
 import { rate } from '../api/judge.js';
@@ -17,8 +18,9 @@ const PAUSE = 6000; // the free tier allows a few requests a minute
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 mkdirSync('.cache/rated', { recursive: true });
-const objects = CATEGORIES.filter((name) => kindsFor(name).length === 3);
-console.log(`objects with all three kinds: ${objects.join(', ')}`);
+const asked = process.argv.slice(2);
+const objects = asked.length ? asked.filter((name) => kindsFor(name).length) : CATEGORIES.filter((name) => kindsFor(name).length === 3);
+console.log(`objects to rate: ${objects.join(', ')}`);
 for (const name of objects) {
   for (const kind of kindsFor(name)) {
     if ((await loadStats(name))[kind]?.n) continue;

@@ -13,7 +13,7 @@ test('matches object names and plain plurals, case and spacing ignored', () => {
 });
 
 test('every object has drawings that are plain path data in the 0..100 box', () => {
-  assert.equal(CATEGORIES.length, 364); // 345 doodle objects plus the hand-drawn and poster-only ones
+  assert.equal(CATEGORIES.length, 407); // 345 doodle objects plus the hand-drawn and poster-only ones
   assert.equal(handmadeFor('flower').length, 3);
   for (const name of CATEGORIES) {
     const ds = [...drawingsFor(name), ...handmadeFor(name)];

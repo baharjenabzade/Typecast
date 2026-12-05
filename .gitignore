@@ -1,11 +1,11 @@
 node_modules
 .dream-loop
 .env
-.impeccable/questions
-.impeccable/review
 dist
 .model-src
 1930s-style-typewriter-wo-branding.zip
 .cache
 # LinkedIn post drafts and images: kept locally, not part of the app
 linkedin
+# design-tool working files: kept locally, not part of the app
+.impeccable/
